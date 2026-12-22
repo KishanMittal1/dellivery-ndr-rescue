@@ -16,23 +16,45 @@ export async function POST(request: Request) {
       body = await request.json();
     } catch {
       return NextResponse.json(
-        { success: false, error: "Invalid JSON body" },
+        {
+          success: false,
+          error: "Invalid JSON body",
+          optedOut: false,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Validate request body.
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Request body must be a valid JSON object",
+          optedOut: false,
+        },
         { status: 400 }
       );
     }
 
     const { awb, customerMessage } = body;
 
+    // Validate AWB.
     if (
       typeof awb !== "string" ||
       !/^[a-zA-Z0-9-]{5,40}$/.test(awb)
     ) {
       return NextResponse.json(
-        { success: false, error: "Invalid AWB number" },
+        {
+          success: false,
+          error: "Invalid AWB number",
+          optedOut: false,
+        },
         { status: 400 }
       );
     }
 
+    // Only exact STOP confirmation is accepted.
     if (
       typeof customerMessage !== "string" ||
       customerMessage.trim().toUpperCase() !== "STOP"
@@ -47,7 +69,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Save STOP locally first, so messaging can be blocked immediately.
+    // Block messaging locally before contacting TMS.
     await addOptOut(awb);
 
     const apiKey = process.env.TMS_API_KEY;
@@ -58,12 +80,14 @@ export async function POST(request: Request) {
         success: true,
         optedOut: true,
         tmsSynced: false,
-        message: "Customer blocked locally. TMS configuration is missing.",
+        message:
+          "Customer blocked locally. TMS configuration is missing.",
       });
     }
 
     let response: Response | undefined;
 
+    // Retry temporary TMS failures.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         response = await fetch(
@@ -86,19 +110,25 @@ export async function POST(request: Request) {
           response.status === 429 ||
           [500, 502, 503, 504].includes(response.status);
 
-        if (!retryable || attempt === 3) break;
+        if (!retryable || attempt === 3) {
+          break;
+        }
 
         const retryAfter = Number(
           response.headers.get("Retry-After") || "0"
         );
 
-        await wait(
+        const delay =
           response.status === 429 && retryAfter > 0
             ? Math.min(retryAfter * 1000, 10000)
-            : attempt * 1000
-        );
+            : attempt * 1000;
+
+        await wait(delay);
       } catch {
-        if (attempt === 3) break;
+        if (attempt === 3) {
+          break;
+        }
+
         await wait(attempt * 1000);
       }
     }
@@ -115,7 +145,11 @@ export async function POST(request: Request) {
     console.error("Opt-out processing error:", error);
 
     return NextResponse.json(
-      { success: false, error: "Unable to process opt-out request" },
+      {
+        success: false,
+        error: "Unable to process opt-out request",
+        optedOut: false,
+      },
       { status: 500 }
     );
   }

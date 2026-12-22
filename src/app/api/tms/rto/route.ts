@@ -1,4 +1,3 @@
-
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +16,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error: "TMS configuration is missing",
+          rtoRequested: false,
         },
         { status: 500 }
       );
@@ -31,6 +31,19 @@ export async function POST(request: Request) {
         {
           success: false,
           error: "Invalid JSON request",
+          rtoRequested: false,
+        },
+        { status: 400 }
+      );
+    }
+
+    // Validate that request body is a JSON object.
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Request body must be a valid JSON object",
+          rtoRequested: false,
         },
         { status: 400 }
       );
@@ -38,6 +51,7 @@ export async function POST(request: Request) {
 
     const { awb, reason, customerConsent } = body;
 
+    // Validate AWB.
     if (
       typeof awb !== "string" ||
       !/^[a-zA-Z0-9-]{5,40}$/.test(awb)
@@ -46,11 +60,13 @@ export async function POST(request: Request) {
         {
           success: false,
           error: "Invalid AWB number",
+          rtoRequested: false,
         },
         { status: 400 }
       );
     }
 
+    // Customer confirmation is mandatory.
     if (customerConsent !== true) {
       return NextResponse.json(
         {
@@ -63,6 +79,7 @@ export async function POST(request: Request) {
       );
     }
 
+    // Validate RTO reason.
     if (
       typeof reason !== "string" ||
       !reason.trim() ||
@@ -72,6 +89,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error: "A valid RTO reason is required",
+          rtoRequested: false,
         },
         { status: 400 }
       );
@@ -79,6 +97,7 @@ export async function POST(request: Request) {
 
     let response: Response | undefined;
 
+    // Retry temporary TMS failures.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         response = await fetch(
@@ -111,11 +130,12 @@ export async function POST(request: Request) {
           response.headers.get("Retry-After") || "0"
         );
 
-        await wait(
+        const delay =
           response.status === 429 && retryAfter > 0
             ? Math.min(retryAfter * 1000, 10000)
-            : attempt * 1000
-        );
+            : attempt * 1000;
+
+        await wait(delay);
       } catch (error) {
         if (attempt === 3) {
           throw error;
@@ -125,12 +145,14 @@ export async function POST(request: Request) {
       }
     }
 
+    // Handle failed TMS response.
     if (!response || !response.ok) {
       return NextResponse.json(
         {
           success: false,
           error: "TMS RTO request failed",
           statusCode: response?.status || 500,
+          rtoRequested: false,
           retryEnabled: true,
         },
         {
@@ -156,6 +178,7 @@ export async function POST(request: Request) {
       {
         success: false,
         error: "Unable to process RTO request",
+        rtoRequested: false,
       },
       { status: 500 }
     );

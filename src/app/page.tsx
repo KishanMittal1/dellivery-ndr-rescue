@@ -16,7 +16,11 @@ type Shipment = {
 
 type ApiResponse = {
   success: boolean;
+  source?: string;
   total: number;
+  loadedCount?: number;
+  page?: number;
+  nextPage?: number | null;
   reasonCounts: Record<string, number>;
   shipments: Shipment[];
 };
@@ -31,7 +35,7 @@ const reasons = [
 
 const navigation = [
   { label: "Overview", href: "/" },
-  { label: "NDR Shipments", href: "/" },
+  { label: "NDR Shipments", href: "/tms-feed" },
   { label: "Conversations", href: "/conversations" },
   { label: "Rescue Timeline", href: "/timeline" },
   { label: "Analytics", href: "/analytics" },
@@ -99,6 +103,8 @@ export default function Home() {
     });
   }, [data, filter, search]);
 
+  const loadedCount = data?.shipments.length ?? 0;
+
   return (
     <main className="min-h-screen bg-[#f6f8fb] text-slate-800 md:flex">
       <aside className="w-full border-r border-slate-200 bg-white md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col">
@@ -146,10 +152,6 @@ export default function Home() {
             </p>
 
             <p className="mt-3 text-xs font-medium text-emerald-700">
-              Dataset API connected
-            </p>
-
-            <p className="mt-1 text-xs font-medium text-emerald-700">
               TMS Sandbox API connected
             </p>
           </div>
@@ -182,7 +184,7 @@ export default function Home() {
           </div>
 
           <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-            REAL DATASET
+            TMS SANDBOX
           </span>
         </header>
 
@@ -216,7 +218,7 @@ export default function Home() {
             <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 {
-                  label: "Total NDR shipments",
+                  label: "Total TMS NDR shipments",
                   value: data.total,
                   color: "text-indigo-600",
                 },
@@ -237,7 +239,7 @@ export default function Home() {
                     data.reasonCounts.FUTURE_DELIVERY_REQUESTED || 0,
                   color: "text-blue-600",
                 },
-              ].map((card) => (
+              ].map((card, index) => (
                 <div
                   key={card.label}
                   className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
@@ -251,7 +253,9 @@ export default function Home() {
                   </p>
 
                   <p className="mt-2 text-xs text-slate-500">
-                    Actual pilot dataset
+                    {index === 0
+                      ? "Total records reported by TMS"
+                      : `Current page: ${loadedCount} loaded records`}
                   </p>
                 </div>
               ))}
@@ -263,15 +267,16 @@ export default function Home() {
               </h3>
 
               <p className="mt-1 text-xs text-slate-500">
-                Distribution across all {data.total} shipments.
+                Reason distribution in the currently loaded {loadedCount} records,
+                out of {data.total.toLocaleString("en-IN")} total TMS shipments.
               </p>
 
               <div className="mt-5 space-y-5">
                 {reasons.map((item) => {
                   const count = data.reasonCounts[item.code] || 0;
                   const percentage =
-                    data.total > 0
-                      ? (count / data.total) * 100
+                    loadedCount > 0
+                      ? (count / loadedCount) * 100
                       : 0;
 
                   return (
@@ -297,6 +302,10 @@ export default function Home() {
                   );
                 })}
               </div>
+
+              <p className="mt-4 text-xs text-slate-400">
+                These percentages describe the loaded page only, not all 2,000 shipments.
+              </p>
             </div>
 
             <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
@@ -326,7 +335,7 @@ export default function Home() {
                   </h3>
 
                   <p className="mt-1 text-xs text-slate-500">
-                    Actual shipment records from the pilot dataset.
+                    TMS Sandbox shipment records.
                   </p>
                 </div>
 
@@ -436,8 +445,10 @@ export default function Home() {
 
               <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
                 Showing {filteredShipments.length} filtered records
-                from {data.shipments.length} loaded records.
-                API currently returns first 50 shipments.
+                from {loadedCount} loaded records.
+                {data.nextPage
+                  ? ` More records are available. Next page: ${data.nextPage}.`
+                  : " No further pages reported by TMS."}
               </div>
             </div>
           </>

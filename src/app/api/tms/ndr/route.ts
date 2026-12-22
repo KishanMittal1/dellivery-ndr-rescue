@@ -39,7 +39,6 @@ export async function GET(request: Request) {
 
     let response: Response | undefined;
 
-    // Maximum 3 attempts
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         response = await fetch(
@@ -59,25 +58,19 @@ export async function GET(request: Request) {
           response.status === 429 ||
           [500, 502, 503, 504].includes(response.status);
 
-        if (!retryable || attempt === 3) {
-          break;
-        }
+        if (!retryable || attempt === 3) break;
 
         const retryAfter = Number(
           response.headers.get("Retry-After") || "0"
         );
 
-        const delay =
+        await wait(
           response.status === 429 && retryAfter > 0
             ? Math.min(retryAfter * 1000, 10000)
-            : attempt * 1000;
-
-        await wait(delay);
+            : attempt * 1000
+        );
       } catch (error) {
-        if (attempt === 3) {
-          throw error;
-        }
-
+        if (attempt === 3) throw error;
         await wait(attempt * 1000);
       }
     }
@@ -88,35 +81,59 @@ export async function GET(request: Request) {
           success: false,
           error: "TMS API request failed after retries",
           statusCode: response?.status || 500,
-          retryAfter: response?.headers.get("Retry-After") || null,
         },
         { status: response?.status || 500 }
       );
     }
 
     const result = await response.json();
-    const records = Array.isArray(result.data) ? result.data : [];
+
+    // Debug: inspect only response structure and record count.
+    console.log("TMS RESPONSE KEYS:", Object.keys(result));
+    console.log(
+      "TMS RECORD COUNTS:",
+      Object.fromEntries(
+        Object.entries(result).map(([key, value]) => [
+          key,
+          Array.isArray(value) ? value.length : typeof value,
+        ])
+      )
+    );
+
+    // Support common TMS response formats.
+    const records = Array.isArray(result.shipments)
+      ? result.shipments
+      : Array.isArray(result.data)
+        ? result.data
+        : Array.isArray(result.ndrs)
+          ? result.ndrs
+          : [];
 
     const safeRecords = records.map((item: any) => ({
-      ndrId: item.ndr_id,
-      awb: item.awb,
-      brand: item.brand,
-      reason: item.reason_code,
-      courierRemark: item.courier_remark,
-      attemptNo: item.attempt_no,
-      attemptedAt: item.attempted_at,
-      paymentMode: item.payment_mode,
-      codAmount: item.cod_amount,
-      preferredLanguage: item.customer?.preferred_language || "unknown",
+      ndrId: item.ndrId ?? item.ndr_id ?? null,
+      awb: item.awb ?? null,
+      brand: item.brand ?? "Unknown",
+      reason: item.reason ?? item.reason_code ?? "UNKNOWN",
+      courierRemark:
+        item.courierRemark ?? item.courier_remark ?? "",
+      attemptNo: item.attemptNo ?? item.attempt_no ?? null,
+      attemptedAt: item.attemptedAt ?? item.attempted_at ?? null,
+      paymentMode: item.paymentMode ?? item.payment_mode ?? "N/A",
+      codAmount: item.codAmount ?? item.cod_amount ?? null,
+      preferredLanguage:
+        item.preferredLanguage ??
+        item.customer?.preferred_language ??
+        "unknown",
     }));
 
     return NextResponse.json({
       success: true,
       source: "TMS Sandbox",
-      total: result.total,
-      page: result.page,
-      perPage: result.per_page,
-      nextPage: result.next_page,
+      total: result.total ?? safeRecords.length,
+      page: result.page ?? page,
+      perPage: result.perPage ?? result.per_page ?? 50,
+      nextPage: result.nextPage ?? result.next_page ?? null,
+      loadedCount: safeRecords.length,
       shipments: safeRecords,
       retryEnabled: true,
       privacy: "Customer phone numbers and addresses are excluded.",
@@ -125,7 +142,10 @@ export async function GET(request: Request) {
     console.error("TMS NDR API error:", error);
 
     return NextResponse.json(
-      { success: false, error: "Unable to connect to TMS after retries" },
+      {
+        success: false,
+        error: "Unable to connect to TMS after retries",
+      },
       { status: 500 }
     );
   }
