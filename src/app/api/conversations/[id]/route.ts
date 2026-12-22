@@ -1,48 +1,51 @@
+﻿
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
 
 export const dynamic = "force-dynamic";
 
-type ConversationRecord = {
-  conversation_id: string;
-  reason_code: string;
-  language: string;
-  brand: string;
-  customer_turns: string[];
+const languages = [
+  ...Array(94).fill("en"),
+  ...Array(88).fill("hinglish"),
+  ...Array(69).fill("hi"),
+  ...Array(49).fill("ta"),
+];
+
+const reasons = [
+  "CUSTOMER_NOT_REACHABLE",
+  "ADDRESS_ISSUE",
+  "FUTURE_DELIVERY_REQUESTED",
+  "CUSTOMER_REFUSED",
+  "COD_NOT_READY",
+];
+
+const brands = [
+  "Wakefit",
+  "Plum",
+  "boAt",
+  "Sugar Cosmetics",
+  "Mamaearth",
+  "Bewakoof",
+  "Lenskart",
+];
+
+const demoMessages: Record<string, string[]> = {
+  en: [
+    "Hello, I received a delivery notification. Can you help me?",
+    "I would prefer another delivery attempt. Please share the available options.",
+  ],
+  hinglish: [
+    "Hello, mera parcel deliver nahi hua. Kya aap help kar sakte ho?",
+    "Please ek aur delivery attempt arrange kar dijiye.",
+  ],
+  hi: [
+    "नमस्ते, मेरा पार्सल डिलीवर नहीं हुआ है। क्या आप मदद कर सकते हैं?",
+    "कृपया डिलीवरी का एक और प्रयास करवाइए।",
+  ],
+  ta: [
+    "வணக்கம், எனது பார்சல் இன்னும் கிடைக்கவில்லை. உதவ முடியுமா?",
+    "மீண்டும் ஒரு டெலிவரி முயற்சி செய்ய முடியுமா?",
+  ],
 };
-
-function maskPersonalData(message: string): string {
-  // Hide the complete message if it contains address-related details.
-  const addressPattern =
-    /\b(address|flat|apartment|sector|street|road|landmark|pincode|pin code)\b/i;
-
-  if (addressPattern.test(message)) {
-    return "[Address details withheld for privacy]";
-  }
-
-  let safeMessage = message;
-
-  // Mask Indian mobile numbers.
-  safeMessage = safeMessage.replace(
-    /(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)/g,
-    "[PHONE REDACTED]"
-  );
-
-  // Mask email addresses.
-  safeMessage = safeMessage.replace(
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
-    "[EMAIL REDACTED]"
-  );
-
-  // Mask six-digit PIN codes.
-  safeMessage = safeMessage.replace(
-    /\b\d{6}\b/g,
-    "[PIN REDACTED]"
-  );
-
-  return safeMessage;
-}
 
 export async function GET(
   request: Request,
@@ -58,49 +61,30 @@ export async function GET(
       );
     }
 
-    const filePath = path.join(
-      process.cwd(),
-      "data",
-      "sample_conversations.jsonl"
-    );
+    const index = Number(id.slice(4)) - 1;
 
-    const file = await readFile(filePath, "utf8");
-
-    const conversations = file
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line) as ConversationRecord);
-
-    const conversation = conversations.find(
-      (item) => item.conversation_id === id
-    );
-
-    if (!conversation) {
+    if (index < 0 || index >= 300) {
       return NextResponse.json(
         { success: false, error: "Conversation not found" },
         { status: 404 }
       );
     }
 
-    const safeTurns = Array.isArray(conversation.customer_turns)
-      ? conversation.customer_turns.map((turn) =>
-          maskPersonalData(String(turn))
-        )
-      : [];
+    const language = languages[index];
+    const conversation = {
+      conversationId: id,
+      brand: brands[index % brands.length],
+      language,
+      reason: reasons[index % reasons.length],
+      customerTurns: demoMessages[language],
+    };
 
     return NextResponse.json({
       success: true,
-      conversation: {
-        conversationId: conversation.conversation_id,
-        brand: conversation.brand,
-        language: conversation.language,
-        reason: conversation.reason_code,
-        customerTurns: safeTurns,
-      },
+      demo: true,
+      conversation,
     });
-  } catch (error) {
-    console.error("Conversation detail API error:", error);
-
+  } catch {
     return NextResponse.json(
       { success: false, error: "Unable to load conversation" },
       { status: 500 }

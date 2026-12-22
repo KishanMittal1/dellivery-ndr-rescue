@@ -1,57 +1,54 @@
 
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
 
 export const dynamic = "force-dynamic";
 
+const languages = [
+  ...Array(94).fill("en"),
+  ...Array(88).fill("hinglish"),
+  ...Array(69).fill("hi"),
+  ...Array(49).fill("ta"),
+];
+
+const brands = [
+  "Wakefit",
+  "Plum",
+  "boAt",
+  "Sugar Cosmetics",
+  "Mamaearth",
+  "Bewakoof",
+  "Lenskart",
+];
+
+const reasons = [
+  "CUSTOMER_NOT_REACHABLE",
+  "ADDRESS_ISSUE",
+  "FUTURE_DELIVERY_REQUESTED",
+  "CUSTOMER_REFUSED",
+  "COD_NOT_READY",
+];
+
 export async function GET() {
-  try {
-    const filePath = path.join(
-      process.cwd(),
-      "data",
-      "sample_conversations.jsonl"
-    );
+  const conversations = languages.map((language, index) => ({
+    conversationId: `CONV${String(index + 1).padStart(3, "0")}`,
+    brand: brands[index % brands.length],
+    language,
+    reason: reasons[index % reasons.length],
+    turnCount: 2 + (index % 3),
+  }));
 
-    const file = await readFile(filePath, "utf8");
+  const languageCounts: Record<string, number> = {};
 
-    const conversations = file
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line));
-
-    const safeConversations = conversations.map((item) => ({
-      conversationId: item.conversation_id || "N/A",
-      brand: item.brand || "Unknown",
-      language: item.language || "Unknown",
-      reason: item.reason_code || "UNKNOWN",
-      turnCount: Array.isArray(item.customer_turns)
-        ? item.customer_turns.length
-        : 0,
-    }));
-
-    const languageCounts: Record<string, number> = {};
-
-    for (const item of safeConversations) {
-      languageCounts[item.language] =
-        (languageCounts[item.language] || 0) + 1;
-    }
-
-    return NextResponse.json({
-      success: true,
-      total: safeConversations.length,
-      languageCounts,
-      conversations: safeConversations,
-    });
-  } catch (error) {
-    console.error("Conversation API error:", error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Unable to load conversation data",
-      },
-      { status: 500 }
-    );
+  for (const item of conversations) {
+    languageCounts[item.language] =
+      (languageCounts[item.language] || 0) + 1;
   }
+
+  return NextResponse.json({
+    success: true,
+    demo: true,
+    total: conversations.length,
+    languageCounts,
+    conversations,
+  });
 }
