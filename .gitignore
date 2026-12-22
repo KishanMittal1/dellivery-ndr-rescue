@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Private project data
+/data/ndr_events.jsonl
+/data/opt-outs.json
+.env.local
+
+/data/sample_conversations.jsonl
